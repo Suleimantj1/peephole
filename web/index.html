@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peephole</title>
+<style>
+  :root {
+    --bg: #07111f; --card: rgba(15, 28, 48, 0.92); --text: #edf4ff; --muted: #9aabc2;
+    --line: #263953; --accent: #63d8b4; --accent-dark: #081712; --danger: #ff7b72;
+    --warning: #ffc75a; --low: #63d8b4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background:
+      radial-gradient(circle at 15% 10%, rgba(44, 119, 172, 0.22), transparent 28rem),
+      radial-gradient(circle at 90% 80%, rgba(99, 216, 180, 0.10), transparent 24rem),
+      var(--bg);
+    color: var(--text); font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 20px 72px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
+    background: var(--accent); color: var(--accent-dark); font-weight: 900; letter-spacing: -2px; }
+  h1 { font-size: 2rem; margin: 0; letter-spacing: -0.04em; }
+  h2 { font-size: 0.95rem; margin: 22px 0 10px; }
+  p { margin: 0 0 12px; }
+  .lede, .note { color: var(--muted); }
+  .lede { max-width: 620px; }
+  .note { font-size: 13px; margin-top: 18px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px; margin-top: 16px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.18);
+    backdrop-filter: blur(12px);
+  }
+  label { display: block; font-weight: 700; margin-bottom: 10px; }
+  input {
+    width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 9px;
+    font: 15px ui-monospace, Consolas, monospace; background: #091426; color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .actions { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  button {
+    border: 0; background: var(--accent); color: var(--accent-dark);
+    border-radius: 9px; padding: 11px 18px; font: inherit; font-weight: 800; cursor: pointer;
+  }
+  button.secondary { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  .error { color: var(--danger); min-height: 1.2em; margin: 10px 0 0; }
+  .verdict-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+  .verdict { font-size: 1.25rem; font-weight: 800; margin: 0; }
+  .badge { border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.08em; }
+  .badge-likely_phishing { background: rgba(255, 123, 114, 0.14); color: var(--danger); }
+  .badge-suspicious { background: rgba(255, 199, 90, 0.14); color: var(--warning); }
+  .badge-low_risk { background: rgba(99, 216, 180, 0.14); color: var(--low); }
+  .target {
+    font-family: ui-monospace, Consolas, monospace; font-size: 14px;
+    color: var(--muted); word-break: break-all; margin: 12px 0 18px;
+  }
+  .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; }
+  .figures div { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .figures dt { color: var(--muted); font-size: 12px; }
+  .figures dd { margin: 4px 0 0; font-weight: 800; font-size: 1.35rem; }
+  .meter { height: 6px; border-radius: 999px; background: #1a2d43; margin-top: 9px; overflow: hidden; }
+  .meter span { display: block; height: 100%; border-radius: inherit; background: var(--accent); width: 0; }
+  ul { padding: 0; margin: 0; list-style: none; display: grid; gap: 8px; }
+  li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; color: #ced8e7; }
+  @media (max-width: 620px) { .wrap { padding-top: 28px; } .figures { grid-template-columns: 1fr; }
+    .verdict-row { align-items: flex-start; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="brand"><div class="brand-mark">P</div><h1>Peephole</h1></div>
+  <p class="lede">Static, explainable phishing URL analysis. Peephole examines only the text you supply and never opens or contacts the address.</p>
+
+  <section class="card">
+    <form id="form">
+      <label for="url">URL to analyse</label>
+      <input id="url" name="url" type="text" maxlength="2048" placeholder="https://example.com/login" autocomplete="off" spellcheck="false" required>
+      <div class="actions"><button id="submit" type="submit">Analyse URL</button><button id="clear" class="secondary" type="button">Clear</button></div>
+    </form>
+    <p id="error" class="error" role="alert"></p>
+  </section>
+
+  <section id="result" class="card" aria-live="polite" hidden>
+    <div class="verdict-row"><p class="verdict">Verdict: <span id="verdict"></span></p><span id="badge" class="badge"></span></div>
+    <p id="target" class="target"></p>
+    <dl class="figures">
+      <div><dt>Model estimate</dt><dd id="ml"></dd><div class="meter"><span id="ml-meter"></span></div></div>
+      <div><dt>Strongest rule signal</dt><dd id="rule"></dd><div class="meter"><span id="rule-meter"></span></div></div>
+      <div><dt>Combined indicator</dt><dd id="combined"></dd><div class="meter"><span id="combined-meter"></span></div></div>
+    </dl>
+    <h2>Reasons</h2>
+    <ul id="reasons"></ul>
+    <p id="note" class="note"></p>
+  </section>
+
+  <p class="note">A low-risk result doesn't guarantee safety. This checks the URL text only, not the page content, reputation or live infrastructure.</p>
+</main>
+
+<script>
+const form = document.querySelector('#form');
+const input = document.querySelector('#url');
+const button = document.querySelector('#submit');
+const clearButton = document.querySelector('#clear');
+const errorBox = document.querySelector('#error');
+const result = document.querySelector('#result');
+const field = selector => document.querySelector(selector);
+
+const VERDICT_TEXT = { likely_phishing: 'Likely phishing', suspicious: 'Suspicious', low_risk: 'Low risk' };
+
+clearButton.addEventListener('click', () => {
+  input.value = '';
+  errorBox.textContent = '';
+  result.hidden = true;
+  input.focus();
+});
+
+const setMeter = (selector, value) => {
+  field(selector).style.width = `${Math.round(value * 100)}%`;
+};
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  errorBox.textContent = '';
+  result.hidden = true;
+  button.disabled = true;
+  button.textContent = 'Analysing…';
+  try {
+    const response = await fetch('/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: input.value }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Request failed.');
+
+    field('#verdict').textContent = VERDICT_TEXT[data.verdict] || data.verdict;
+    field('#target').textContent = data.url;
+    field('#badge').textContent = VERDICT_TEXT[data.verdict] || data.verdict;
+    field('#badge').className = `badge badge-${data.verdict}`;
+    field('#ml').textContent = `${Math.round(data.ml_probability * 100)}%`;
+    field('#rule').textContent = `${Math.round(data.rule_risk_score * 100)}%`;
+    field('#combined').textContent = `${Math.round(data.score * 100)} / 100`;
+    setMeter('#ml-meter', data.ml_probability);
+    setMeter('#rule-meter', data.rule_risk_score);
+    setMeter('#combined-meter', data.score);
+
+    const list = field('#reasons');
+    list.replaceChildren();
+    const reasons = data.reasons.length ? data.reasons : ['No configured checks were triggered.'];
+    for (const reason of reasons) {
+      const li = document.createElement('li');
+      li.textContent = reason;
+      list.append(li);
+    }
+    field('#note').textContent = data.score_note;
+    result.hidden = false;
+  } catch (err) {
+    errorBox.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Analyse URL';
+  }
+});
+</script>
+</body>
+</html>
