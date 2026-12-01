@@ -135,19 +135,31 @@ Use an independent chronological or campaign-aware holdout, preserve source and 
 
 ## AWS deployment
 
-The deployment template in `infra/cloudformation.yml` creates a VPC, public Application Load Balancer, ECS Fargate cluster/service, Container Insights, CloudWatch logs, Secrets Manager integration, and least-privilege GitHub OIDC deployment role.
+The CloudFormation bootstrap at `infra/cloudformation.yml` creates an immutable, image-scanned ECR repository, an App Runner ECR access role, a narrowly scoped App Runner runtime role for reading the API token, a single-instance autoscaling configuration, and a GitHub Actions OIDC role restricted to this repository's `main` branch. App Runner provides an AWS-managed HTTPS endpoint and sends service/application logs and metrics to CloudWatch. No custom domain or long-lived AWS access key is required.
 
-Before the GitHub workflow can deploy, configure `AWS_DEPLOY_ROLE_ARN` as a GitHub Actions secret and the AWS account's GitHub OIDC trust policy for `Suleimantj1/peephole`. The workflow builds and pushes an immutable image to ECR, deploys the CloudFormation stack, and waits for ECS stability.
+Create a bearer token in AWS Secrets Manager, then bootstrap the AWS resources:
 
-A sensible next deployment is an ECS Fargate service behind an Application Load Balancer, with:
+```bash
+SECRET_ARN="$(aws secretsmanager describe-secret --secret-id peephole/api-token --query ARN --output text)"
+aws cloudformation deploy \
+  --stack-name peephole-bootstrap \
+  --template-file infra/cloudformation.yml \
+  --parameter-overrides GitHubRepository=Suleimantj1/peephole ApiTokenSecretArn="$SECRET_ARN" \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --region us-east-1
+```
 
-- ECR for the image and ECS task execution/task roles using least privilege.
-- Secrets Manager for `PHISHING_API_TOKEN` and Parameter Store for non-secret configuration.
-- ElastiCache/Redis for shared rate limiting if running multiple tasks.
-- CloudWatch logs, metrics, alarms and health checks.
-- TLS termination at the load balancer, restricted security groups and private subnets for tasks where practical.
+Configure these GitHub Actions repository secrets from the CloudFormation outputs:
 
-Do not put AWS credentials in the image or repository. The current repository provides a container-ready app, not a completed AWS deployment or infrastructure-as-code stack.
+- `AWS_DEPLOY_ROLE_ARN` from `GitHubDeployRoleArn`
+- `APPRUNNER_ECR_ROLE_ARN` from `AppRunnerECRAccessRoleArn`
+- `APPRUNNER_INSTANCE_ROLE_ARN` from `AppRunnerInstanceRoleArn`
+- `APPRUNNER_AUTO_SCALING_ARN` from `AppRunnerAutoScalingArn`
+- `API_TOKEN_SECRET_ARN` from `ApiTokenSecretArn`
+
+Set the repository Actions variable `AWS_DEPLOY_ENABLED` to `true` after the secrets are configured. Push to `main` to build and scan an immutable container image, then create or update the App Runner service. The workflow waits for a healthy deployment and prints its HTTPS URL. The deployment uses one App Runner instance because the default in-memory rate limiter is process-local; use shared Redis before increasing the instance count.
+
+Do not put AWS credentials or API tokens in the image or repository. For production, rotate the Secrets Manager token, review CloudWatch retention/alarms and App Runner costs, and test the deployed endpoint.
 
 ## Security and detection limitations
 
